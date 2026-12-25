@@ -95,38 +95,20 @@ class X2dDecorView(ctx: Context) : XView(ctx) {
         if (body.isEmpty) return
         val s = if (unit > 0f) unit else body.width() / 958f          // đơn vị thiết kế → px
 
-        // --- thân máy xám: bóng đổ + chuyển sắc nhẹ + gờ sáng phía trên
-        // thân máy là nền tràn kín màn hình: hình chữ nhật vuông góc, không bóng đổ / viền
-        p.style = Paint.Style.FILL
-        p.color = X2dPalette.pick(0xFF767678.toInt(), 0xFF37443D.toInt())
-        c.drawRect(body, p)
-        p.shader = LinearGradient(
-            0f, body.top, 0f, body.bottom,
-            if (X2dPalette.green) intArrayOf(0xFF43534E.toInt(), 0xFF37443D.toInt(), 0xFF28332F.toInt()) else intArrayOf(0xFF858588.toInt(), 0xFF767678.toInt(), 0xFF68686B.toInt()), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP
-        )
-        c.drawRect(body, p)
-        p.shader = null
-
-        // --- khối màn hình xám đậm
-        val sr = 16f * s
-        p.style = Paint.Style.FILL
-        p.color = X2dPalette.pick(0xFF4C4C4C.toInt(), 0xFF0D1615.toInt())
-        c.drawRoundRect(slab, sr, sr, p)
-        p.style = Paint.Style.STROKE
-        p.strokeWidth = d(1f)
-        p.color = 0x40FFFFFF
-        c.drawRoundRect(slab, sr, sr, p)
+        LiquidGlass.wallpaper(c, width.toFloat(), height.toFloat(), false)
+        val sr = 22f * s
+        LiquidGlass.panel(c, slab, sr, resources.displayMetrics.density, 0x2EFFFFFF)
 
         // --- bezel đen: nền + dải chữ bên dưới màn hình tối hơn
         val zr = 12f * s
         p.style = Paint.Style.FILL
-        p.color = 0xFF1C1819.toInt()
+        p.color = 0x8C000000.toInt()
         c.drawRoundRect(bezel, zr, zr, p)
         clip.reset()
         clip.addRoundRect(bezel, zr, zr, Path.Direction.CW)
         c.save()
         c.clipPath(clip)
-        p.color = 0xFF0D0B0B.toInt()
+        p.color = 0xA6000000.toInt()
         c.drawRect(bezel.left, vf.bottom, bezel.right, bezel.bottom, p)
         c.restore()
         // chữ FATICAM2 (ảnh logo thật, nền đen trùng dải)
@@ -142,52 +124,7 @@ class X2dDecorView(ctx: Context) : XView(ctx) {
         p.color = 0xFFC8D1D9.toInt()
         c.drawCircle(ledX, ledY, 4.5f * s, p)
 
-        // --- tay cầm bọc da giả: nền xám tối + hoạ tiết da lặp liền mạch + bóng lõm + viền
-        val gr = 26f * s
-        p.setShadowLayer(d(10f), 0f, d(4f), 0x88000000.toInt())
-        p.color = X2dPalette.pick(0xFF4C494D.toInt(), 0xFF1F2A24.toInt())
-        c.drawRoundRect(grip, gr, gr, p)
-        p.clearShadowLayer()
-        p.shader = LinearGradient(
-            grip.left, 0f, grip.right, 0f,
-            if (X2dPalette.green) intArrayOf(0xFF1B251F.toInt(), 0xFF1F2A24.toInt(), 0xFF1E2923.toInt()) else intArrayOf(0xFF434146.toInt(), 0xFF4C494D.toInt(), 0xFF4A484C.toInt()), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP
-        )
-        c.drawRoundRect(grip, gr, gr, p)
-        val lb = leather
-        if (lb != null) {
-            val sh = leatherShader ?: BitmapShader(lb, Shader.TileMode.MIRROR, Shader.TileMode.MIRROR).also { leatherShader = it }
-            shaderMatrix.reset()
-            shaderMatrix.postScale(0.9f, 0.9f)
-            shaderMatrix.postTranslate(grip.left, grip.top)
-            sh.setLocalMatrix(shaderMatrix)
-            p.shader = sh
-            if (X2dPalette.green) p.colorFilter = greenLeather     // da giả ngả xanh rêu
-            c.drawRoundRect(grip, gr, gr, p)
-            p.colorFilter = null
-        }
-        // chữ khắc chìm trên da: nét chữ tối + viền sáng mảnh lệch xuống dưới-phải (cảm giác khắc lõm)
-        val eb = engraveBmp
-        if (eb != null && !engrave.isEmpty) {
-            val o = d(0.9f)
-            dst.set(engrave.left + o, engrave.top + o, engrave.right + o, engrave.bottom + o)
-            c.drawBitmap(eb, null, dst, engHi)
-            c.drawBitmap(eb, null, engrave, engLo)
-        }
-        // bóng lõm sát mép trên và mép trái
-        clip.reset()
-        clip.addRoundRect(grip, gr, gr, Path.Direction.CW)
-        c.save()
-        c.clipPath(clip)
-        p.shader = LinearGradient(0f, grip.top, 0f, grip.top + d(24f), 0x66000000, 0x00000000, Shader.TileMode.CLAMP)
-        c.drawRect(grip.left, grip.top, grip.right, grip.top + d(24f), p)
-        p.shader = LinearGradient(grip.left, 0f, grip.left + d(18f), 0f, 0x55000000, 0x00000000, Shader.TileMode.CLAMP)
-        c.drawRect(grip.left, grip.top, grip.left + d(18f), grip.bottom, p)
-        p.shader = null
-        c.restore()
-        p.style = Paint.Style.STROKE
-        p.strokeWidth = d(1.1f)
-        p.color = 0x40FFFFFF
-        c.drawRoundRect(grip, gr, gr, p)
+        LiquidGlass.panel(c, grip, 34f * s, resources.displayMetrics.density, 0x30FFFFFF)
         p.style = Paint.Style.FILL
     }
 }
@@ -221,28 +158,10 @@ class X2dKeyView(ctx: Context, private val kind: Int) : XView(ctx) {
         val h = height.toFloat()
         box.set(d(1f), d(1f), w - d(1f), h - d(1f))
         val r = d(8f)
-        p.style = Paint.Style.FILL
-        p.setShadowLayer(d(2.5f), 0f, d(1.2f), 0x66000000)
-        p.color = X2dPalette.pick(0xFF3F3E3E.toInt(), 0xFF263029.toInt())
-        c.drawRoundRect(box, r, r, p)
-        p.clearShadowLayer()
-        p.shader = LinearGradient(
-            0f, 0f, 0f, h,
-            if (X2dPalette.green) intArrayOf(0xFF2E3A34.toInt(), 0xFF263029.toInt(), 0xFF19231E.toInt()) else intArrayOf(0xFF484749.toInt(), 0xFF3F3E3E.toInt(), 0xFF383738.toInt()), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP
-        )
-        c.drawRoundRect(box, r, r, p)
-        p.shader = null
+        LiquidGlass.panel(c, box, d(16f), resources.displayMetrics.density, if (down) 0x66FFFFFF else 0x33FFFFFF, if (down || active) ORANGE else 0)
         p.style = Paint.Style.STROKE
         p.strokeCap = Paint.Cap.ROUND
         p.strokeJoin = Paint.Join.ROUND
-        // gờ sáng phía trên
-        p.strokeWidth = d(1f)
-        p.color = 0x30FFFFFF
-        c.drawLine(box.left + r, box.top + d(1.6f), box.right - r, box.top + d(1.6f), p)
-        // viền
-        p.strokeWidth = d(1.1f)
-        p.color = if (down || active) ORANGE else 0xFF2B2A2B.toInt()
-        c.drawRoundRect(box, r, r, p)
         val ink = if (active) ORANGE else 0xFFE8E8EA.toInt()
         p.color = ink
         p.strokeWidth = d(1.6f)
@@ -364,25 +283,7 @@ class X2dSideButton(ctx: Context, private val kind: Int) : XView(ctx) {
         val sh = if (shapeH > 0f) shapeH else height.toFloat()
         box.set(cx - sw / 2f + d(1f), cy - sh / 2f + d(1f), cx + sw / 2f - d(1f), cy + sh / 2f - d(1f))
         val r = min(box.width(), box.height()) / 2f
-        // hình nút: bóng + nền xám chuyển sắc + viền tối + gờ sáng
-        p.style = Paint.Style.FILL
-        p.setShadowLayer(d(3f), 0f, d(1.5f), 0x77000000)
-        p.color = X2dPalette.pick(0xFF4D4D4D.toInt(), 0xFF3E4944.toInt())
-        c.drawRoundRect(box, r, r, p)
-        p.clearShadowLayer()
-        p.shader = LinearGradient(
-            box.left, box.top, box.right, box.bottom,
-            if (X2dPalette.green) intArrayOf(0xFF4B5751.toInt(), 0xFF3E4944.toInt(), 0xFF2F3A36.toInt()) else intArrayOf(0xFF5A5A5C.toInt(), 0xFF4D4D4D.toInt(), 0xFF424244.toInt()), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP
-        )
-        c.drawRoundRect(box, r, r, p)
-        p.shader = null
-        p.style = Paint.Style.STROKE
-        p.strokeWidth = d(1.2f)
-        p.color = if (down) ORANGE else X2dPalette.pick(0xFF131313.toInt(), 0xFF0F1A17.toInt())
-        c.drawRoundRect(box, r, r, p)
-        p.strokeWidth = d(0.8f)
-        p.color = 0x44FFFFFF
-        c.drawRoundRect(box.left + d(1.6f), box.top + d(1.6f), box.right - d(1.6f), box.bottom - d(1.6f), r, r, p)
+        LiquidGlass.panel(c, box, r, resources.displayMetrics.density, if (down) 0x66FFFFFF else 0x38FFFFFF, if (down) ORANGE else 0)
 
         val ir = min(box.width(), box.height()) * 0.30f      // bán kính biểu tượng
         p.strokeCap = Paint.Cap.ROUND
@@ -487,18 +388,7 @@ class X2dDialView(ctx: Context) : XView(ctx) {
         val cx = box.centerX()
         val rr = box.width() / 2f - d(9f)       // bán kính hình trụ trên màn hình
 
-        // bóng đổ + thân tối
-        p.style = Paint.Style.FILL
-        p.setShadowLayer(d(3f), 0f, d(1.5f), 0x88000000.toInt())
-        p.color = 0xFF3A393B.toInt()
-        c.drawRoundRect(box, r, r, p)
-        p.clearShadowLayer()
-        p.shader = LinearGradient(
-            0f, box.top, 0f, box.bottom,
-            intArrayOf(0xFF333234.toInt(), 0xFF454446.toInt(), 0xFF2A292B.toInt()), floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP
-        )
-        c.drawRoundRect(box, r, r, p)
-        p.shader = null
+        LiquidGlass.panel(c, box, r, resources.displayMetrics.density, 0x30FFFFFF)
 
         clip.reset()
         clip.addRoundRect(box, r, r, Path.Direction.CW)
@@ -693,18 +583,7 @@ class X2dModeButton(ctx: Context) : XView(ctx) {
         val h = height.toFloat()
         box.set(d(1.5f), d(1.5f), w - d(1.5f), h - d(1.5f))
         val r = box.height() / 2f
-        p.style = Paint.Style.FILL
-        p.setShadowLayer(d(3f), 0f, d(1.5f), 0x88000000.toInt())
-        p.color = X2dPalette.pick(0xFF2C2B2E.toInt(), 0xFF212E2A.toInt())
-        c.drawRoundRect(box, r, r, p)
-        p.clearShadowLayer()
-        p.shader = LinearGradient(0f, box.top, 0f, box.bottom, if (X2dPalette.green) intArrayOf(0xFF2A3A35.toInt(), 0xFF1B2724.toInt()) else intArrayOf(0xFF3E3D41.toInt(), 0xFF262528.toInt()), null, Shader.TileMode.CLAMP)
-        c.drawRoundRect(box, r, r, p)
-        p.shader = null
-        p.style = Paint.Style.STROKE
-        p.strokeWidth = d(1.2f)
-        p.color = if (open || down) ORANGE else X2dPalette.pick(0xFF111012.toInt(), 0xFF0F1A17.toInt())
-        c.drawRoundRect(box, r, r, p)
+        LiquidGlass.panel(c, box, r, resources.displayMetrics.density, 0x38FFFFFF, if (open || down) ORANGE else 0)
         // chữ chế độ (tự co cho vừa) + mũi tên nhỏ bên phải
         p.style = Paint.Style.FILL
         p.typeface = Typeface.DEFAULT_BOLD
@@ -1338,11 +1217,7 @@ class X2dApertureButtonView(ctx: Context) : XView(ctx) {
         val r = min(width, height) / 2f - d(1.5f)
         val active = stop > 0
 
-        // Nền tròn đen mờ đồng bộ nút LUT
-        p.style = Paint.Style.FILL
-        p.shader = null
-        p.color = if (pressed) 0xFF2E2E32.toInt() else 0xFF141416.toInt()
-        c.drawCircle(cx, cy, r, p)
+        LiquidGlass.panel(c, android.graphics.RectF(cx - r, cy - r, cx + r, cy + r), r, resources.displayMetrics.density, if (pressed) 0x66FFFFFF else 0x38FFFFFF)
 
         // Viền ngoài: vàng ấm khi đang bật tia khẩu hoặc mở popup, xám sáng khi tắt
         p.style = Paint.Style.STROKE

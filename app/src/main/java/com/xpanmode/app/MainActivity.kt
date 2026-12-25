@@ -502,7 +502,6 @@ class MainActivity : Activity(), CameraController.Callback {
         startHud()
         syncLunaFrameUi()
         HassleWidgets.refreshAll(this)
-        UpdateChecker.checkAuto(this)
     }
 
     override fun onPause() {

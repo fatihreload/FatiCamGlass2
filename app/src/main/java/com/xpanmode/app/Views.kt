@@ -464,7 +464,7 @@ class DecorView(ctx: Context) : XView(ctx) {
         val aw = w - safeL - safeR
 
         // nền phẳng
-        c.drawColor(Theme.bgClassic)
+        LiquidGlass.wallpaper(c, w, h, Theme.light)
 
         val half = w * 0.16f
         val k = w * 0.03f
@@ -1270,15 +1270,7 @@ class LensPillsView(ctx: Context) : XView(ctx) {
             val k = sizeScale
             p.style = Paint.Style.FILL
             if (x2dStyle) {
-                // nút xám đậm có bóng đổ + viền cam mảnh
-                p.color = 0x66000000
-                c.drawCircle(cx, cy + d(1.8f) * k, rr, p)
-                p.color = X2dPalette.pick(0xFF3F3E3E.toInt(), 0xFF212C26.toInt())
-                c.drawCircle(cx, cy, rr, p)
-                p.style = Paint.Style.STROKE
-                p.strokeWidth = d(1.1f)
-                p.color = (ORANGE and 0x00FFFFFF) or 0x99000000.toInt()
-                c.drawCircle(cx, cy, rr, p)
+                LiquidGlass.panel(c, android.graphics.RectF(cx - rr, cy - rr, cx + rr, cy + rr), rr, resources.displayMetrics.density, 0x38FFFFFF)
                 p.style = Paint.Style.FILL
             } else drawGlassDisc(c, p, cx, cy, rr, resources.displayMetrics.density)
             val sel = i == selected
@@ -4093,13 +4085,13 @@ class HdrToggleButtonView(ctx: Context) : XView(ctx) {
             p.style = Paint.Style.FILL
             p.shader = null
             p.setShadowLayer(d(3f), 0f, d(1.5f), 0x77000000)
-            p.color = X2dPalette.pick(0xFF4D4D4D.toInt(), 0xFF3E4944.toInt())
+            p.color = X2dPalette.pick(0x38FFFFFF, 0xFF3E4944.toInt())
             c.drawRoundRect(box, r, r, p)
             p.clearShadowLayer()
             p.shader = LinearGradient(
                 box.left, box.top, box.right, box.bottom,
                 if (X2dPalette.green) intArrayOf(0xFF4B5751.toInt(), 0xFF3E4944.toInt(), 0xFF2F3A36.toInt())
-                else intArrayOf(0xFF5A5A5C.toInt(), 0xFF4D4D4D.toInt(), 0xFF424244.toInt()),
+                else intArrayOf(0x55FFFFFF, 0x38FFFFFF, 0x22FFFFFF),
                 floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP
             )
             c.drawRoundRect(box, r, r, p)
@@ -4218,8 +4210,8 @@ class LutButtonView(ctx: Context) : XView(ctx) {
         val rad = min(box.width(), box.height()) / 2f
         p.style = Paint.Style.FILL
         p.shader = null
-        p.color = if (light) 0xFFFFFFFF.toInt() else if (classic || round) 0xFF111113.toInt() else 0x66000000
-        c.drawRoundRect(box, rad, rad, p)
+        p.color = if (light) 0xFFFFFFFF.toInt() else 0x38FFFFFF
+        LiquidGlass.panel(c, box, rad, resources.displayMetrics.density, p.color)
         p.style = Paint.Style.STROKE
         p.strokeWidth = d(if (active) 1.6f else 1f)
         p.color = if (active || down) ORANGE else if (light) 0x33000000 else 0x40FFFFFF

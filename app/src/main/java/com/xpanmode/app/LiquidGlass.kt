@@ -17,6 +17,42 @@ object LiquidGlass {
     fun tint(c: Int): Int =
         if (Color.alpha(c) >= 0xE0) Color.argb((Color.alpha(c) * 0.82f).toInt(), Color.red(c), Color.green(c), Color.blue(c)) else c
 
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val edge = Path()
+
+    /** Keping kaca: bayangan lembut, isi tembus pandang, kilau dan tepi. */
+    fun panel(c: Canvas, r: RectF, rad: Float, dn: Float, color: Int = 0x33FFFFFF, ring: Int = 0) {
+        fill.shader = null
+        fill.style = Paint.Style.STROKE
+        fill.strokeWidth = 3f * dn
+        fill.color = 0x1A000000
+        c.drawRoundRect(r.left, r.top + 2f * dn, r.right, r.bottom + 2f * dn, rad, rad, fill)
+        fill.style = Paint.Style.FILL
+        fill.color = color
+        c.drawRoundRect(r, rad, rad, fill)
+        edge.reset()
+        edge.addRoundRect(r, rad, rad, Path.Direction.CW)
+        shine(c, edge, r, dn)
+        if (ring != 0) {
+            fill.style = Paint.Style.STROKE
+            fill.strokeWidth = 1.5f * dn
+            fill.color = ring
+            c.drawRoundRect(r, rad, rad, fill)
+        }
+    }
+
+    /** Latar berwarna agar efek kaca terlihat. */
+    fun wallpaper(c: Canvas, w: Float, h: Float, light: Boolean) {
+        fill.style = Paint.Style.FILL
+        fill.color = -1
+        fill.shader = LinearGradient(0f, 0f, w, h,
+            if (light) intArrayOf(0xFFBFD7FF.toInt(), 0xFFE3D4FF.toInt(), 0xFFFFD9C7.toInt())
+            else intArrayOf(0xFF16336B.toInt(), 0xFF52338A.toInt(), 0xFFA8485F.toInt()),
+            null, Shader.TileMode.CLAMP)
+        c.drawRect(0f, 0f, w, h, fill)
+        fill.shader = null
+    }
+
     fun shine(c: Canvas, path: Path, r: RectF, dn: Float) {
         val save = c.save()
         c.clipPath(path)
