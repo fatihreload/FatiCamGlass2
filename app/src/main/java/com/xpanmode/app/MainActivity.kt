@@ -2662,6 +2662,7 @@ class MainActivity : Activity(), CameraController.Callback {
             // file phụ (gốc, DNG, ảnh khung) làm sau, không làm chậm ảnh chính
             try {
                 val s = saved
+                if (s != null) shot.matchNote?.let { note -> runOnUiThread { toast(note) } }
                 if (s != null) PhotoProcessor.extras(this, shot, s, prefs)?.let { w -> runOnUiThread { toast(w) } }
             } catch (_: Throwable) {
             } finally {

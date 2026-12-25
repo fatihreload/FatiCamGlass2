@@ -46,13 +46,13 @@ object PreviewMatch {
         val lut = IntArray(256) { v ->
             var a = 0f
             for (k in -6..6) a += raw[(v + k).coerceIn(0, 255)]
-            (a / 13f).coerceIn(v * 0.6f - 8f, v * 1.6f + 8f).toInt().coerceIn(0, 255)
+            (a / 13f).coerceIn(v * 0.6f - 8f, v * 1.35f + 6f).toInt().coerceIn(0, 255)
         }
         val out = if (src.isMutable) src else src.copy(Bitmap.Config.ARGB_8888, true) ?: return src
         // saturasi: bandingkan setelah koreksi terang (perkiraan dari nilai tengah)
         val mid = (0..255).firstOrNull { s.cdf[it] >= 0.5f } ?: 128
         val expected = s.chroma * lut[mid] / mid.coerceAtLeast(1)
-        val sat = (t.chroma / expected.coerceAtLeast(1f)).coerceIn(0.9f, 1.3f)
+        val sat = (t.chroma / expected.coerceAtLeast(1f)).coerceIn(0.9f, 1.15f)
         val satQ = (sat * 256).toInt()
 
         val w = out.width

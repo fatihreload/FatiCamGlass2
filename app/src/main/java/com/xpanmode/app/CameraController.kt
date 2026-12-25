@@ -86,6 +86,8 @@ class CameraController(
         @Volatile var live: LiveArt.Clip? = null
         /** Pratinjau kecil saat tombol ditekan, acuan terang / warna foto. */
         @Volatile var previewRef: android.graphics.Bitmap? = null
+        /** Status penyesuaian nada, ditampilkan setelah foto tersimpan. */
+        @Volatile var matchNote: String? = null
         /** Ảnh từ chế độ đêm của máy (nhánh Thiếu sáng của Night ART): in logo LUNA. Night Art khi bật logo. */
         @Volatile var nightArt = false
         /** UP đã chụp các khung qua xử lí của máy (không phải khung thô): PhotoProcessor làm nét nhẹ hơn để khỏi làm nét hai lần. */

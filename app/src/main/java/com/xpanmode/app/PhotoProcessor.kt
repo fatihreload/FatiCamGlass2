@@ -775,8 +775,30 @@ object PhotoProcessor {
 
         // Logo LUNA (chỉ ảnh HQ đã ghép thật): in SAU mọi bước làm nét/khử nhiễu và TRƯỚC lần nén JPEG duy nhất, ở độ phân giải gốc,
         // nên chỉ đổi điểm ảnh ngay chỗ chữ ở góc, phần còn lại của ảnh giữ nguyên từng điểm; khung dựng sau đó nhận ảnh đã có chữ nên chữ luôn nằm trong ảnh.
-        // filter Original: samakan hasil dengan pratinjau saat memotret
-        if (filter.isIdentity) shot.previewRef?.let { ref -> try { bmp = PreviewMatch.apply(bmp, ref) } catch (_: Throwable) {} }
+        // samakan hasil dengan pratinjau saat memotret; filter yang dipilih diterapkan juga ke acuan
+        shot.matchNote = "Tanpa acuan layar: nada tidak disesuaikan"
+        shot.previewRef?.let { ref ->
+            try {
+                var target = ref
+                if (!filter.isIdentity) {
+                    val px = IntArray(ref.width * ref.height)
+                    ref.getPixels(px, 0, ref.width, 0, 0, ref.width, ref.height)
+                    filter.processor()(px, 0, px.size)
+                    for (i in px.indices) px[i] = px[i] or 0xFF000000.toInt()
+                    target = Bitmap.createBitmap(px, ref.width, ref.height, Bitmap.Config.ARGB_8888)
+                }
+                bmp = PreviewMatch.apply(bmp, target)
+                shot.matchNote = "Nada disamakan dengan layar"
+                // redam noise SESUDAH diterangkan; makin tinggi ISO makin kuat
+                if (m.iso >= 200) {
+                    MultiFrame.denoiseChromaMultiScale(bmp, m.iso)
+                    MultiFrame.denoiseLuma(bmp, if (m.iso >= 500) 1.35f else 1.0f)
+                    shot.matchNote = "Nada disamakan dengan layar, noise diredam"
+                }
+            } catch (t: Throwable) {
+                shot.matchNote = "Gagal menyamakan nada: ${t.message}"
+            }
+        }
         bmp = FilmFx.apply(bmp, filter)   // halation + hạt phim (sau mọi bước làm nét, trước logo)
         if (shot.starStop > 0) try { bmp = StarburstEngine.applyToBitmap(bmp, shot.starStop, m.iso, m.exposureNs, hdrCompressed = true) } catch (_: Throwable) {}
         var deNote: String? = null
