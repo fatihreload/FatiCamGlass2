@@ -120,7 +120,10 @@ class X2dFramesView(ctx: android.content.Context) : android.view.View(ctx) {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val path = Path()
 
-    fun set(view: RectF, boxes: List<RectF>) {
+    private var dim = false
+
+    fun set(view: RectF, boxes: List<RectF>, dimOutside: Boolean = false) {
+        dim = dimOutside
         preview.set(view)
         groups.clear()
         groups.addAll(boxes)
@@ -129,6 +132,13 @@ class X2dFramesView(ctx: android.content.Context) : android.view.View(ctx) {
 
     override fun onDraw(c: Canvas) {
         val dn = resources.displayMetrics.density
+        if (dim) {
+            p.shader = null
+            p.style = Paint.Style.FILL
+            p.color = 0x73000000
+            c.drawRect(0f, 0f, width.toFloat(), preview.top, p)
+            c.drawRect(0f, preview.bottom, width.toFloat(), height.toFloat(), p)
+        }
         for (r in groups) {
             val rad = minOf(r.width() / 2f, r.height() / 2f, 26f * dn)
             p.shader = null

@@ -1568,6 +1568,14 @@ class ShutterButton(ctx: Context) : XView(ctx) {
 
     override fun onDraw(c: Canvas) {
         if (x2dStyle) { drawX2d(c); return }
+        val glass = x2dIcon
+        if (glass != null) {
+            val half = min(width, height) / 2f * (if (pressedNow) 0.86f else 0.92f)
+            iconDst.set(width / 2f - half, height / 2f - half, width / 2f + half, height / 2f + half)
+            iconPaint.alpha = 255
+            c.drawBitmap(glass, null, iconDst, iconPaint)
+            return
+        }
         val cx = width / 2f
         val cy = height / 2f
         // chừa chỗ cho bóng đổ phía dưới để không bị cắt mép view
@@ -5463,6 +5471,37 @@ class CameraLayout(ctx: Context) : ViewGroup(ctx) {
             lunaFrame.albumCenterFromRight = (vf.right - cx).coerceAtLeast(0f)
             place(ev, vf.left + vfW * 0.04f, vf.centerY() - evH * 0.5f, vf.left + vfW * 0.04f + dn * 90f, vf.centerY() - evH * 0.5f + evH)
         }
+        // samakan dengan X2D: gambar kamera layar penuh + bingkai kaca
+        for (v in listOf<View>(texture, freeze, deOverlay, starOverlay, focusBox, fx, curtain, lensFx, lensShutter)) {
+            place(v, 0f, 0f, w, h)
+        }
+        fun around(pad: Float, vararg vs: View): RectF? {
+            var box: RectF? = null
+            for (v in vs) {
+                if (v.visibility != VISIBLE || v.width <= 0) continue
+                val r = RectF(v.left.toFloat(), v.top.toFloat(), v.right.toFloat(), v.bottom.toFloat())
+                val b = box
+                if (b == null) box = r else b.union(r)
+            }
+            box?.inset(-pad * dn, -pad * dn)
+            return box
+        }
+        // bidang 65:24 selebar layar = bagian yang tersimpan sebagai foto XPAN
+        val capH = w / Body.ratio
+        x2dPanel.visibility = VISIBLE
+        place(x2dPanel, 0f, 0f, w, h)
+        x2dPanel.set(
+            RectF(dn * 3f, (h - capH) / 2f, w - dn * 3f, (h + capH) / 2f),
+            listOfNotNull(
+                around(4f, gear, flash, theme),
+                around(4f, toggle),
+                around(3f, hdrBtn),
+                around(3f, starBtn, lutBtn, wm),
+                around(6f, filterBtn, edit, shutter, thumb),
+                around(3f, if (classic) ladder else pills)
+            ),
+            dimOutside = true
+        )
         placeTail(w, h, shCx, if (classic) h * 0.5f else vf.centerY(), shSz, leverR)
     }
 
@@ -5666,7 +5705,7 @@ class CameraLayout(ctx: Context) : ViewGroup(ctx) {
 
         // cột nút tiêu cự nằm bên trái tay cầm: thu gọn xuống 40 đơn vị thiết kế & tự động co giãn theo số cam để không bao giờ chèn lên nút LUT
         val n = pills.labels.size
-        val pillsTopLim = py(90f) + lutD / 2f + 14f * s
+        val pillsTopLim = py(166f)   // beri jarak dari bingkai LUT/EV di atasnya
         val pillsBotLim = (dc.grip.bottom - 18f * s).coerceAtLeast(pillsTopLim + 72f * s)
         val availPillsH = (pillsBotLim - pillsTopLim).coerceAtLeast(72f * s)
         val baseX2dScale = (40f * s) / (dn * 33f)
