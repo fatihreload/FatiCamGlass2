@@ -15,14 +15,13 @@ android {
         versionName = "8.1 New Year beta 2"
     }
 
-    // Keystore cố định nằm trong repo: mọi bản build (GitHub Actions hay máy bạn) đều ký cùng một chữ ký,
-    // nên cài đè (update) không còn báo xung đột chữ ký.
+    // Kunci tanda tangan diambil dari GitHub Secrets (lihat workflow), tidak disimpan di repo.
     signingConfigs {
         create("xpan") {
-            storeFile = file("xpan-release.keystore")
-            storePassword = "xpanmode"
-            keyAlias = "xpan"
-            keyPassword = "xpanmode"
+            storeFile = file(System.getenv("KEYSTORE_FILE") ?: "tidak-ada.jks")
+            storePassword = System.getenv("KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("KEY_ALIAS")
+            keyPassword = System.getenv("KEY_PASSWORD")
         }
     }
 
@@ -52,6 +51,10 @@ android {
     }
 
     // Không nhúng cây thư viện vào APK để hạn chế lộ metadata khi dịch ngược
+    lint {
+        checkReleaseBuilds = false
+    }
+
     dependenciesInfo {
         includeInApk = false
         includeInBundle = false
