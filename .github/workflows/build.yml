@@ -1,45 +1,74 @@
-name: Build APK
+# Đặt file này tại: .github/workflows/build-from-zip.yml (thư mục gốc repo)
+# Repo chỉ cần có thêm file Xpan-Mode.zip ở thư mục gốc.
+name: Build APK from zip
 
 on:
   push:
-  pull_request:
+    paths:
+      - "Xpan-Mode.zip"
   workflow_dispatch:
+    inputs:
+      extract_to_repo:
+        description: "Giải nén và commit mã nguồn vào repo (không đụng tới .github)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Giải nén zip
+        run: |
+          test -f Xpan-Mode.zip || { echo "Không thấy Xpan-Mode.zip ở thư mục gốc"; exit 1; }
+          mkdir -p /tmp/src
+          unzip -q Xpan-Mode.zip -d /tmp/src
+          ls /tmp/src
+          test -f /tmp/src/Xpan-Mode/settings.gradle.kts
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
+
       - name: Chấp nhận license Android SDK (SDK đã cài sẵn trên runner)
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.7
-      - name: Build APK (R8 Protected Release)
-        run: gradle assembleRelease --no-daemon
-      - name: Đặt tên file APK theo phiên bản
+
+      - name: Siapkan kunci tanda tangan
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
-          APP_NAME=$(grep -m1 'name="app_name"' app/src/main/res/values/strings.xml | sed -E 's/.*>([^<]+)<.*/\1/')
-          VER=$(grep -m1 'versionName' app/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/')
-          APK_BASE="${APP_NAME} ${VER}"
-          echo "APK_NAME=${APK_BASE}" >> "$GITHUB_ENV"
-          TARGET="app/build/outputs/apk/release/${APK_BASE}.apk"
-          if [ ! -f "$TARGET" ]; then
-            SRC=$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' | head -n 1)
-            [ -n "$SRC" ] && mv "$SRC" "$TARGET"
-          fi
-          ls -lh app/build/outputs/apk/release/
+          test -n "$KEYSTORE_BASE64" || { echo "Secret KEYSTORE_BASE64 belum diisi"; exit 1; }
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/faticam2.jks"
+
+      - name: Build release APK
+        env:
+          KEYSTORE_FILE: ${{ runner.temp }}/faticam2.jks
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        working-directory: /tmp/src/Xpan-Mode
+        run: gradle assembleRelease --no-daemon
+
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ env.APK_NAME }}
-          path: app/build/outputs/apk/release/*.apk
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: ${{ env.APK_NAME }} - R8 Mapping
-          path: app/build/outputs/mapping/release/mapping.txt
-          if-no-files-found: ignore
+          name: FatiCam2-release-apk
+          path: /tmp/src/Xpan-Mode/app/build/outputs/apk/release/*.apk
+
+      - name: Commit mã nguồn đã giải nén (tuỳ chọn)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.extract_to_repo }}
+        run: |
+          rsync -a --exclude '.github' --exclude 'build' --exclude '.gradle' /tmp/src/Xpan-Mode/ ./
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add -A
+          git commit -m "Extract Xpan-Mode source from zip" || echo "Không có thay đổi"
+          git push
