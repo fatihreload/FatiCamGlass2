@@ -4883,11 +4883,8 @@ class CameraLayout(ctx: Context) : ViewGroup(ctx) {
     val frame = FrameOverlayView(ctx)
     /** X2D II: nền thân máy, thông tin trên màn hình, hai phím giả (bộ lọc, chỉnh thông số) và bánh xe trên tay cầm. */
     val x2dDecor = X2dDecorView(ctx)
-    /** Latar transparan X2D: salinan kecil pratinjau, tidak ikut tersimpan. */
-    val backdrop = android.widget.ImageView(ctx).apply {
-        scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
-        setColorFilter(0x66000000, android.graphics.PorterDuff.Mode.SRC_ATOP)
-    }
+    /** Latar X2D bergaya liquid glass (tidak tembus pandang, tidak ikut tersimpan). */
+    val backdrop: View = LiquidBackdropView(ctx)
     val hud = X2dHudView(ctx)
     val keyFilter = X2dKeyView(ctx, X2dKeyView.FILTER)
     val keyTune = X2dKeyView(ctx, X2dKeyView.TUNE)

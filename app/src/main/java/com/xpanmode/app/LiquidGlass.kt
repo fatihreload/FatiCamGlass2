@@ -75,6 +75,36 @@ object LiquidGlass {
     }
 }
 
+/** Latar pekat: warna wallpaper, gumpalan cahaya lembut, lalu selembar kaca di atasnya. */
+class LiquidBackdropView(ctx: android.content.Context) : android.view.View(ctx) {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val path = Path()
+    private val rect = RectF()
+
+    private fun blob(c: Canvas, x: Float, y: Float, r: Float, color: Int) {
+        p.shader = android.graphics.RadialGradient(x, y, r, color, color and 0x00FFFFFF, Shader.TileMode.CLAMP)
+        c.drawCircle(x, y, r, p)
+    }
+
+    override fun onDraw(c: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+        LiquidGlass.wallpaper(c, w, h, false)
+        blob(c, w * 0.08f, h * 0.15f, h * 0.75f, 0x8829C5F6.toInt())
+        blob(c, w * 0.72f, h * 0.95f, h * 0.85f, 0x88FF7A59.toInt())
+        blob(c, w * 0.90f, h * 0.10f, h * 0.60f, 0x77B46CFF)
+        p.shader = null
+        p.color = 0x33101218
+        c.drawRect(0f, 0f, w, h, p)
+        val dn = resources.displayMetrics.density
+        rect.set(4f * dn, 4f * dn, w - 4f * dn, h - 4f * dn)
+        path.reset()
+        path.addRoundRect(rect, 28f * dn, 28f * dn, Path.Direction.CW)
+        LiquidGlass.shine(c, path, rect, dn)
+    }
+}
+
 /** Pengganti GradientDrawable: API sama, ditambah tampilan kaca. */
 class GlassDrawable : GradientDrawable {
     constructor() : super()
