@@ -257,7 +257,7 @@ class MainActivity : Activity(), CameraController.Callback {
     private fun showLaunchIntro() {
         for (i in root.childCount - 1 downTo 0) {
             val ch = root.getChildAt(i)
-            if (ch is LaunchIntroView || ch is LaunchIntroNoelView || ch is NewYearLaunchView) root.removeViewAt(i)
+            if (ch is LensIntroView) root.removeViewAt(i)
         }
         // Tắt hoàn toàn camera trong suốt thời gian chạy hoạt ảnh khởi động để tiết kiệm pin
         introOpen = true
@@ -281,18 +281,21 @@ class MainActivity : Activity(), CameraController.Callback {
             }
             // Tích hợp pop-up giới thiệu Nút AI tự động xuất hiện ngay sau khi kết thúc intro khởi động
             main.postDelayed({
-                if (!isFinishing && !isDestroyed && !settingsOpen && !introOpen && ::aiBtnIntro.isInitialized) {
+                if (!isFinishing && !isDestroyed && !settingsOpen && !introOpen && ::aiBtnIntro.isInitialized &&
+                    prefs.lunaFrVolHintSeen != WhatsNew.VERSION) {
                     prefs.lunaFrVolHintSeen = WhatsNew.VERSION
                     aiBtnIntro.show()
                 }
             }, 520L)
         }
-        val intro: View = when {
-            NewYearEdition.ENABLED -> NewYearLaunchView(this, prefs, onPrepareModeBlur = {}, onComplete = onIntroComplete)
-            NoelEdition.ENABLED -> LaunchIntroNoelView(this, prefs, onPrepareModeBlur = {}, onComplete = onIntroComplete)
-            else -> LaunchIntroView(this, prefs, onPrepareModeBlur = {}, onComplete = onIntroComplete)
-        }
+        val intro: View = LensIntroView(this) { closeLensIntro(); onIntroComplete(prefs.x2d, false) }
         root.addView(intro, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+    }
+
+    private fun closeLensIntro() {
+        for (i in root.childCount - 1 downTo 0) {
+            if (root.getChildAt(i) is LensIntroView) root.removeViewAt(i)
+        }
     }
 
     private fun spin(v: View, deg: Float) {
@@ -379,7 +382,7 @@ class MainActivity : Activity(), CameraController.Callback {
         preApplyWidgetIntent(intent)
         setupUi()
         applyWidgetIntent(intent)
-        if (needIntro) showLaunchIntro()
+        if (savedInstanceState == null) showLaunchIntro()
         (getSystemService(DISPLAY_SERVICE) as DisplayManager).registerDisplayListener(object : DisplayManager.DisplayListener {
             override fun onDisplayAdded(displayId: Int) {}
             override fun onDisplayRemoved(displayId: Int) {}
