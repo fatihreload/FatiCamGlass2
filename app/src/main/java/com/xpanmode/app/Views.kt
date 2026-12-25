@@ -4891,14 +4891,8 @@ class CameraLayout(ctx: Context) : ViewGroup(ctx) {
     val ladder = ZoomLadderView(ctx)
     val pills = LensPillsView(ctx)
     val content = RawGroup(ctx)
-    /** Panel kaca di belakang LUT, roda EV dan pilihan mode (hanya X2D). */
-    private val x2dPanel = View(ctx).apply {
-        background = GlassDrawable().apply {
-            cornerRadius = 30f * resources.displayMetrics.density
-            setColor(0x59101218)
-        }
-        visibility = View.GONE
-    }
+    /** Bingkai kaca pratinjau dan kelompok tombol (hanya X2D). */
+    private val x2dPanel = X2dFramesView(ctx).apply { visibility = View.GONE }
     val drawer = DrawerView(ctx)
     /** Nội dung ngăn kéo: danh sách bộ lọc + bảng chạm Tone × Color + thanh Palette (cường độ). */
     val palette = PalettePanel(ctx)
@@ -5600,7 +5594,7 @@ class CameraLayout(ctx: Context) : ViewGroup(ctx) {
         }
         place(letterbox169, 0f, 0f, 0f, 0f)
         x2dPanel.visibility = VISIBLE
-        place(x2dPanel, px(652f + extraU / 2f), py(58f), px(973f + extraU / 2f), py(152f))
+        place(x2dPanel, 0f, 0f, w, h)
 
         // 4 phím dọc sát cạnh phải màn hình: bộ lọc · điều chỉnh · album · menu X2D II
         val keyW = max(28f * s, dn * 30f)
@@ -5710,6 +5704,21 @@ class CameraLayout(ctx: Context) : ViewGroup(ctx) {
         val pcH = pcW * 0.80f
         place(x2dPadCard, vf.right - dn * 7f - pcW, vf.bottom - dn * 7f - pcH, vf.right - dn * 7f, vf.bottom - dn * 7f)
 
+        // bingkai kaca: tiap kelompok punya garis tepi sendiri
+        fun around(pad: Float, vararg vs: View): RectF {
+            val box = RectF(vs[0].left.toFloat(), vs[0].top.toFloat(), vs[0].right.toFloat(), vs[0].bottom.toFloat())
+            for (v in vs) box.union(v.left.toFloat(), v.top.toFloat(), v.right.toFloat(), v.bottom.toFloat())
+            box.inset(-pad * s, -pad * s)
+            return box
+        }
+        x2dPanel.set(RectF(vf), listOf(
+            around(4f, sideGear, sideFlash),                       // pengaturan + flash
+            around(4f, hdrBtn),                                    // HDR
+            around(4f, keyFilter, keyTune, keyAlbum, keyMenu),     // kolom tombol
+            RectF(px(652f + extraU / 2f), py(58f), px(973f + extraU / 2f), py(152f)),   // LUT, EV, mode
+            around(3f, pills),                                     // lensa
+            around(9f, dialSwitch, shutter)                        // tombol foto
+        ))
         placeTail(w, h, shCx, shCy, shSz * 0.92f, shSz * 0.92f * 0.30f)
     }
 }

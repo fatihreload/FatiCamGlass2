@@ -112,3 +112,50 @@ class GlassDrawable : GradientDrawable {
         LiquidGlass.shine(canvas, path, rect, dn)
     }
 }
+
+/** Bingkai kaca terpisah untuk pratinjau dan tiap kelompok tombol (mode X2D layar penuh). */
+class X2dFramesView(ctx: android.content.Context) : android.view.View(ctx) {
+    private val preview = RectF()
+    private val groups = ArrayList<RectF>()
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val path = Path()
+
+    fun set(view: RectF, boxes: List<RectF>) {
+        preview.set(view)
+        groups.clear()
+        groups.addAll(boxes)
+        invalidate()
+    }
+
+    override fun onDraw(c: Canvas) {
+        val dn = resources.displayMetrics.density
+        for (r in groups) {
+            val rad = minOf(r.width() / 2f, r.height() / 2f, 26f * dn)
+            p.shader = null
+            p.style = Paint.Style.FILL
+            p.color = 0x40101218
+            c.drawRoundRect(r, rad, rad, p)
+            path.reset()
+            path.addRoundRect(r, rad, rad, Path.Direction.CW)
+            LiquidGlass.shine(c, path, r, dn)
+            border(c, r, rad, dn)
+        }
+        border(c, preview, 18f * dn, dn)
+    }
+
+    private fun border(c: Canvas, r: RectF, rad: Float, dn: Float) {
+        p.style = Paint.Style.STROKE
+        // garis gelap tipis di luar agar tepi tetap terlihat di gambar terang
+        p.shader = null
+        p.strokeWidth = 4f * dn
+        p.color = 0x40000000
+        c.drawRoundRect(r, rad, rad, p)
+        p.color = -1
+        p.strokeWidth = 1.8f * dn
+        p.shader = LinearGradient(r.left, r.top, r.right, r.bottom,
+            intArrayOf(0xF2FFFFFF.toInt(), 0x66FFFFFF, 0x55FFFFFF, 0xCCFFFFFF.toInt()),
+            floatArrayOf(0f, 0.35f, 0.7f, 1f), Shader.TileMode.CLAMP)
+        c.drawRoundRect(r, rad, rad, p)
+        p.shader = null
+    }
+}
