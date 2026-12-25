@@ -160,7 +160,8 @@ class VideoScreen(
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         if (w <= 0 || h <= 0) return
-        val tw = maxOf(w, h * 16 / 9)   // penuhi layar seperti mode foto
+        // X2D: seluruh frame 16:9 muat di dalam kotak; XPAN: penuhi layar
+        val tw = if (Body.x2d) minOf(w, h * 16 / 9) else maxOf(w, h * 16 / 9)
         post { texture.layoutParams = LayoutParams(tw, tw * 9 / 16, Gravity.CENTER) }
     }
 

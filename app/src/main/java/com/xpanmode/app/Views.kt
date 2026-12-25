@@ -4883,6 +4883,11 @@ class CameraLayout(ctx: Context) : ViewGroup(ctx) {
     val frame = FrameOverlayView(ctx)
     /** X2D II: nền thân máy, thông tin trên màn hình, hai phím giả (bộ lọc, chỉnh thông số) và bánh xe trên tay cầm. */
     val x2dDecor = X2dDecorView(ctx)
+    /** Latar transparan X2D: salinan kecil pratinjau, tidak ikut tersimpan. */
+    val backdrop = android.widget.ImageView(ctx).apply {
+        scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+        setColorFilter(0x66000000, android.graphics.PorterDuff.Mode.SRC_ATOP)
+    }
     val hud = X2dHudView(ctx)
     val keyFilter = X2dKeyView(ctx, X2dKeyView.FILTER)
     val keyTune = X2dKeyView(ctx, X2dKeyView.TUNE)
@@ -5033,7 +5038,7 @@ class CameraLayout(ctx: Context) : ViewGroup(ctx) {
         }
         // toàn bộ giao diện camera nằm trong `content` (thu nhỏ sang trái khi mở ngăn kéo); ngăn kéo + khay nằm đè lên trên
         // đặt letterbox169 phía trên lensFx để hiệu ứng Zoom Blur khi đổi cam luôn nằm gọn trong khung 16:9
-        for (v in listOf<View>(decor, x2dDecor, texture, freeze, deOverlay, starOverlay, fx, lensShutter, lensFx, letterbox169, frame, hud, focusBox, lunaFrame, hqFx, nightFx, leFx, panoFx, apertureHud, x2dPanel, ev, ladder, pills, curtain, x2dPowerBeacon, shutter, keyAlbum, keyMenu, thumb, procPct, filterBtn, toggle, gear, edit, theme, flash, wm, lutBtn, starBtn, hdrBtn, led, proc, night, lever, keyFilter, keyTune, sideGear, sideFlash, dial, modeBtn, dialSwitch, x2dPadCard, x2dBoot, x2dCard, x2dPopup, modePopup, starPopup, fly)) {
+        for (v in listOf<View>(decor, x2dDecor, backdrop, texture, freeze, deOverlay, starOverlay, fx, lensShutter, lensFx, letterbox169, frame, hud, focusBox, lunaFrame, hqFx, nightFx, leFx, panoFx, apertureHud, x2dPanel, ev, ladder, pills, curtain, x2dPowerBeacon, shutter, keyAlbum, keyMenu, thumb, procPct, filterBtn, toggle, gear, edit, theme, flash, wm, lutBtn, starBtn, hdrBtn, led, proc, night, lever, keyFilter, keyTune, sideGear, sideFlash, dial, modeBtn, dialSwitch, x2dPadCard, x2dBoot, x2dCard, x2dPopup, modePopup, starPopup, fly)) {
             content.addView(v)
         }
         lever.visibility = GONE
@@ -5067,6 +5072,7 @@ class CameraLayout(ctx: Context) : ViewGroup(ctx) {
         // thân máy X2D II: nền + thông tin màn hình + phím giả + bánh xe; các nút gốc (bộ lọc, chỉnh sửa) nằm dưới phím giả, trong suốt
         decor.visibility = if (x2d) GONE else VISIBLE
         x2dDecor.visibility = if (x2d) VISIBLE else GONE
+        backdrop.visibility = if (x2d) VISIBLE else GONE
         hud.visibility = if (x2d) VISIBLE else GONE
         keyFilter.visibility = if (x2d) VISIBLE else GONE
         keyTune.visibility = if (x2d) VISIBLE else GONE
@@ -5653,17 +5659,9 @@ class CameraLayout(ctx: Context) : ViewGroup(ctx) {
         dc.ledY = py(425f)
         dc.grip.set(px(647f), py(31f), px(978f + extraU), py(448f))
         placeViewport(w, h)
-        // layar penuh: gambar kamera (4:3) menutupi seluruh layar; HUD tetap di kotak vf agar tidak terpotong
-        val fw = max(w, h * 4f / 3f)
-        val fh = fw * 3f / 4f
-        val fl = (w - fw) / 2f
-        val ft = (h - fh) / 2f
-        // hanya isi kotak vf yang disimpan; freeze & deOverlay tetap di kotak vf (diisi gambar yang sudah dipotong)
-        Body.vfCrop = RectF((vf.left - fl) / fw, (vf.top - ft) / fh, (vf.right - fl) / fw, (vf.bottom - ft) / fh)
-        Body.vfPx = RectF(vf)
-        for (v in listOf<View>(texture, starOverlay, focusBox, fx, curtain, lensFx, lensShutter)) {
-            place(v, fl, ft, fl + fw, ft + fh)
-        }
+        // gambar kamera 4:3 utuh di dalam kotak vf (sudut pandang asli, tanpa potong); latar layar penuh hanya hiasan
+        place(backdrop, 0f, 0f, w, h)
+        videoLayer?.let { place(it, vf.left, vf.top, vf.right, vf.bottom) }
         place(letterbox169, 0f, 0f, 0f, 0f)
         x2dPanel.visibility = VISIBLE
         place(x2dPanel, 0f, 0f, w, h)

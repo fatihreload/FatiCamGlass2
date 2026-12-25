@@ -582,6 +582,8 @@ class MainActivity : Activity(), CameraController.Callback {
     override fun onResume() {
         super.onResume()
         resumed = true
+        main.removeCallbacks(backdropTick)
+        main.post(backdropTick)
         syncStarScanner()
         syncHdrScanner()
         hideBars()
@@ -1594,6 +1596,16 @@ class MainActivity : Activity(), CameraController.Callback {
             } else vfOut
         } catch (_: Throwable) {
             null
+        }
+    }
+
+    private val backdropTick: Runnable = object : Runnable {
+        override fun run() {
+            if (!resumed) return
+            if (Body.x2d && ::ui.isInitialized) {
+                ui.backdrop.setImageBitmap(if (ui.videoLayer == null) grabSmallPreview(160) else null)
+            }
+            main.postDelayed(this, 100)
         }
     }
 
