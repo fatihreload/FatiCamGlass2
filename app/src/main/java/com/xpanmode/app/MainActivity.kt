@@ -1529,7 +1529,7 @@ class MainActivity : Activity(), CameraController.Callback {
     }
 
     /** Chụp đúng hình đang thấy trên khung ngắm (đã xoay/cắt theo ma trận của TextureView). */
-    private fun grabPreview(): Bitmap? {
+    private fun grabPreview(cropVf: Boolean = true): Bitmap? {
         val tv = ui.texture
         val w = tv.width
         val h = tv.height
@@ -1541,10 +1541,22 @@ class MainActivity : Activity(), CameraController.Callback {
             tv.getTransform(m)
             Canvas(out).drawBitmap(raw, m, Paint(Paint.FILTER_BITMAP_FLAG))
             raw.recycle()
-            out
+            if (cropVf) cropToViewfinder(out) else out
         } catch (t: Throwable) {
             null
         }
+    }
+
+    /** Potong gambar pratinjau layar penuh ke kotak vf (koordinat layar). */
+    private fun cropToViewfinder(src: Bitmap): Bitmap {
+        val f = Body.vfCrop ?: return src
+        val x = (f.left * src.width).toInt().coerceIn(0, src.width - 1)
+        val y = (f.top * src.height).toInt().coerceIn(0, src.height - 1)
+        val w = (f.width() * src.width).toInt().coerceIn(1, src.width - x)
+        val h = (f.height() * src.height).toInt().coerceIn(1, src.height - y)
+        val out = Bitmap.createBitmap(src, x, y, w, h)
+        if (out !== src) src.recycle()
+        return out
     }
 
     /** Lấy ảnh xem trước thu gọn (nhẹ hơn ~60 lần so với grabPreview toàn màn hình) cho AI LUNA. FRAME, tránh tràn RAM/crash. */
@@ -1568,15 +1580,15 @@ class MainActivity : Activity(), CameraController.Callback {
             m.preScale(1f / sx, 1f / sy)
             Canvas(out).drawBitmap(raw, m, Paint(Paint.FILTER_BITMAP_FLAG))
             raw.recycle()
+            val vfOut = cropToViewfinder(out)
             if (Body.x2d && Body.x2d169) {
-                val ch = (sw * 9f / 16f).toInt().coerceIn(32, sh)
-                if (ch < sh) {
-                    val y0 = ((sh - ch) / 2).coerceIn(0, sh - ch)
-                    val cropped = Bitmap.createBitmap(out, 0, y0, sw, ch)
-                    out.recycle()
+                val ch = (vfOut.width * 9f / 16f).toInt().coerceIn(32, vfOut.height)
+                if (ch < vfOut.height) {
+                    val cropped = Bitmap.createBitmap(vfOut, 0, (vfOut.height - ch) / 2, vfOut.width, ch)
+                    vfOut.recycle()
                     cropped
-                } else out
-            } else out
+                } else vfOut
+            } else vfOut
         } catch (_: Throwable) {
             null
         }
@@ -1611,7 +1623,7 @@ class MainActivity : Activity(), CameraController.Callback {
             if (prefs.sound && lensCloseLoaded && soundAllowed()) pool?.play(lensCloseId, 1f, 1f, 1, 0, 1f)
         } else {
             ui.lensShutter.hide()
-            val frame: Bitmap? = grabPreview()
+            val frame: Bitmap? = grabPreview(cropVf = false)
             ui.lensFx.start(fxNodes(), from, to, frame, ColorMatrixColorFilter(curFilter().previewMatrix()), lensLatencyMs)
         }
         if (::ui.isInitialized) {
@@ -1873,6 +1885,7 @@ class MainActivity : Activity(), CameraController.Callback {
         val vh = tv.height.toFloat()
         if (vw == 0f || vh == 0f) return
         val rot = dispRot()
+        Body.vfFlip = displayRotation(i) == 180
         val matrix = Matrix()
         val viewRect = RectF(0f, 0f, vw, vh)
         val bufRect = RectF(0f, 0f, i.preview.height.toFloat(), i.preview.width.toFloat())

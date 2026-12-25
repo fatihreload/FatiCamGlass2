@@ -5332,6 +5332,8 @@ class CameraLayout(ctx: Context) : ViewGroup(ctx) {
         val w = (r - l).toFloat()
         val h = (b - t).toFloat()
         if (w <= 0f || h <= 0f) return
+        Body.vfCrop = null
+        Body.vfPx = null
         if (x2d) { layoutX2d(w, h); return }
         // giao diện tối giản: khung ngắm nằm chính giữa màn hình (đối xứng hai bên, tránh tai thỏ)
         val side = max(safeL, safeR).toFloat()
@@ -5656,7 +5658,10 @@ class CameraLayout(ctx: Context) : ViewGroup(ctx) {
         val fh = fw * 3f / 4f
         val fl = (w - fw) / 2f
         val ft = (h - fh) / 2f
-        for (v in listOf<View>(texture, freeze, deOverlay, starOverlay, focusBox, fx, curtain, lensFx, lensShutter)) {
+        // hanya isi kotak vf yang disimpan; freeze & deOverlay tetap di kotak vf (diisi gambar yang sudah dipotong)
+        Body.vfCrop = RectF((vf.left - fl) / fw, (vf.top - ft) / fh, (vf.right - fl) / fw, (vf.bottom - ft) / fh)
+        Body.vfPx = RectF(vf)
+        for (v in listOf<View>(texture, starOverlay, focusBox, fx, curtain, lensFx, lensShutter)) {
             place(v, fl, ft, fl + fw, ft + fh)
         }
         place(letterbox169, 0f, 0f, 0f, 0f)

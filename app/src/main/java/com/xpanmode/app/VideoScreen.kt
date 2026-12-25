@@ -300,6 +300,29 @@ class VideoScreen(
 
     // ---------------- rekaman ----------------
 
+    /** Skala (x, y) dan geser (x, y) pada koordinat GL; FULL = tanpa potong. */
+    @Volatile private var recordCrop = FULL
+
+    /** Ukuran video = hanya bagian di dalam kotak pratinjau; sekaligus mengisi recordCrop. */
+    private fun recordSize(): Size {
+        recordCrop = FULL
+        val box = Body.vfPx ?: return videoSize
+        val tw = maxOf(width, height * 16 / 9).toFloat()
+        val th = tw * 9f / 16f
+        if (tw <= 0f) return videoSize
+        val aspect = if (Body.x2d169) 16f / 9f else box.width() / box.height()
+        val fw = (box.width() / tw).coerceAtMost(1f)
+        // kelipatan 16 agar diterima encoder H.264
+        val outW = (videoSize.width * fw).toInt() / 16 * 16
+        val outH = (outW / aspect).toInt() / 16 * 16
+        val cw = outW.toFloat() / videoSize.width
+        val ch = (outH.toFloat() / videoSize.height).coerceAtMost(1f)
+        val l = (box.centerX() - (width - tw) / 2f) / tw - cw / 2f
+        val t = (box.centerY() - (height - th) / 2f) / th - ch / 2f
+        recordCrop = floatArrayOf(1f / cw, 1f / ch, -(2f * l + cw - 1f) / cw, -(1f - 2f * t - ch) / ch)
+        return Size(outW, outH)
+    }
+
     private fun startRecording() {
         if (session == null || recorder != null) return
         try {
@@ -314,7 +337,7 @@ class VideoScreen(
             val fd = act.contentResolver.openFileDescriptor(u, "rw") ?: error("berkas")
             file = fd
             val mic = act.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-            val big = videoSize.width > 1920
+            val big = videoSize.width > 1920   // bitrate mengikuti resolusi sensor
             @Suppress("DEPRECATION")
             val r = if (Build.VERSION.SDK_INT >= 31) MediaRecorder(act) else MediaRecorder()
             recorder = r
@@ -323,7 +346,8 @@ class VideoScreen(
             r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
             r.setOutputFile(fd.fileDescriptor)
             r.setVideoEncoder(MediaRecorder.VideoEncoder.H264)
-            r.setVideoSize(videoSize.width, videoSize.height)
+            val out = recordSize()
+            r.setVideoSize(out.width, out.height)
             r.setVideoFrameRate(30)
             r.setVideoEncodingBitRate(if (big) 45_000_000 else 16_000_000)
             if (mic) {
@@ -467,15 +491,15 @@ class VideoScreen(
         st.updateTexImage()
         st.getTransformMatrix(texMatrix)
         Matrix.setRotateM(rotMatrix, 0, rotation.toFloat(), 0f, 0f, 1f)
-        render(previewEgl)
+        render(previewEgl, FULL)
         if (recording && encoderEgl != EGL14.EGL_NO_SURFACE) {
             EGL14.eglMakeCurrent(egl, encoderEgl, encoderEgl, eglCtx)
             EGLExt.eglPresentationTimeANDROID(egl, encoderEgl, System.nanoTime())
-            render(encoderEgl)
+            render(encoderEgl, recordCrop)
         }
     }
 
-    private fun render(target: EGLSurface) {
+    private fun render(target: EGLSurface, crop: FloatArray) {
         val dim = IntArray(2)
         EGL14.eglQuerySurface(egl, target, EGL14.EGL_WIDTH, dim, 0)
         EGL14.eglQuerySurface(egl, target, EGL14.EGL_HEIGHT, dim, 1)
@@ -489,6 +513,7 @@ class VideoScreen(
         GLES20.glUniform1i(GLES20.glGetUniformLocation(program, "lut"), 1)
         GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(program, "texM"), 1, false, texMatrix, 0)
         GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(program, "rotM"), 1, false, rotMatrix, 0)
+        GLES20.glUniform4fv(GLES20.glGetUniformLocation(program, "crop"), 1, crop, 0)
         val pos = GLES20.glGetAttribLocation(program, "pos")
         val tc = GLES20.glGetAttribLocation(program, "tc")
         GLES20.glEnableVertexAttribArray(pos)
@@ -515,14 +540,17 @@ class VideoScreen(
     }
 
     private companion object {
+        val FULL = floatArrayOf(1f, 1f, 0f, 0f)
         const val VERTEX = """
             attribute vec4 pos;
             attribute vec4 tc;
             uniform mat4 texM;
             uniform mat4 rotM;
+            uniform vec4 crop;
             varying vec2 v;
             void main() {
-                gl_Position = rotM * pos;
+                vec4 p = rotM * pos;
+                gl_Position = vec4(p.xy * crop.xy + crop.zw, p.zw);
                 v = (texM * tc).xy;
             }
         """

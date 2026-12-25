@@ -234,10 +234,11 @@ object PhotoProcessor {
         var cw = bw / z
         var ch = cw / aspect
         if (ch > bh / z) { ch = bh / z; cw = ch * aspect }
-        val cwi = (cw.toInt() / 2) * 2
-        val chi = (ch.toInt() / 2) * 2
-        val left = (bw - cwi) / 2
-        val top = (bh - chi) / 2
+        val vfr = Body.toViewfinder((bw - cw) / 2f, (bh - ch) / 2f, cw, ch)
+        val cwi = (vfr[2].toInt() / 2) * 2
+        val chi = (vfr[3].toInt() / 2) * 2
+        val left = vfr[0].toInt().coerceIn(0, bw - cwi)
+        val top = vfr[1].toInt().coerceIn(0, bh - chi)
         val region = Rect(left, top, left + cwi, top + chi)
 
         // số tác vụ song song của bộ ghép/làm nét: HQ RAW dùng tối đa 8 (Xiaomi 14 có 8 lõi), HQ thường 6 (trước đây 4)

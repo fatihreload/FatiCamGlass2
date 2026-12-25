@@ -181,13 +181,14 @@ object LunaNight {
                 var cw = bw / z
                 var ch = cw / aspect
                 if (ch > bh / z) { ch = bh / z; cw = ch * aspect }
-                val rawPx = cw.toLong() * ch.toLong()
+                val vfr = Body.toViewfinder((bw - cw) / 2f, (bh - ch) / 2f, cw, ch)
+                val rawPx = vfr[2].toLong() * vfr[3].toLong()
                 sample = if (rawPx <= MAX_PX) 1 else if (rawPx / 4 <= MAX_PX) 2 else 4
                 val al = 8 * sample
-                val cwi = (cw.toInt() / al) * al
-                val chi = (ch.toInt() / al) * al
-                val left = ((bw - cwi) / 2) / 2 * 2
-                val top = ((bh - chi) / 2) / 2 * 2
+                val cwi = (vfr[2].toInt() / al) * al
+                val chi = (vfr[3].toInt() / al) * al
+                val left = (vfr[0].toInt() / 2 * 2).coerceIn(0, bw - cwi)
+                val top = (vfr[1].toInt() / 2 * 2).coerceIn(0, bh - chi)
                 val rg = Rect(left, top, left + cwi, top + chi)
                 val img = decode(f.absolutePath, rg, sample) ?: throw IllegalStateException(tr("decodeRegion trả về null"))
                 w = img.w

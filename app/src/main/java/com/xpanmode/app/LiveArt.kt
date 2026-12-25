@@ -138,8 +138,11 @@ object LiveArt {
             var cw = w / z
             var ch = cw / aspect
             if (ch > h / z) { ch = h / z; cw = ch * aspect }
-            val cl = ((w - cw) / 2f).toInt().coerceAtLeast(0)
-            val ct = ((h - ch) / 2f).toInt().coerceAtLeast(0)
+            val vfr = Body.toViewfinder((w - cw) / 2f, (h - ch) / 2f, cw, ch)
+            val cl = vfr[0].toInt().coerceAtLeast(0)
+            val ct = vfr[1].toInt().coerceAtLeast(0)
+            cw = vfr[2]
+            ch = vfr[3]
             var dw: Int
             var dh: Int
             if (cw >= ch) { dw = min(OUT_W, cw.toInt()); dh = (dw * ch / cw).toInt() }
