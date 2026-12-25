@@ -775,6 +775,8 @@ object PhotoProcessor {
 
         // Logo LUNA (chỉ ảnh HQ đã ghép thật): in SAU mọi bước làm nét/khử nhiễu và TRƯỚC lần nén JPEG duy nhất, ở độ phân giải gốc,
         // nên chỉ đổi điểm ảnh ngay chỗ chữ ở góc, phần còn lại của ảnh giữ nguyên từng điểm; khung dựng sau đó nhận ảnh đã có chữ nên chữ luôn nằm trong ảnh.
+        // filter Original: samakan hasil dengan pratinjau saat memotret
+        if (filter.isIdentity) shot.previewRef?.let { ref -> try { bmp = PreviewMatch.apply(bmp, ref) } catch (_: Throwable) {} }
         bmp = FilmFx.apply(bmp, filter)   // halation + hạt phim (sau mọi bước làm nét, trước logo)
         if (shot.starStop > 0) try { bmp = StarburstEngine.applyToBitmap(bmp, shot.starStop, m.iso, m.exposureNs, hdrCompressed = true) } catch (_: Throwable) {}
         var deNote: String? = null

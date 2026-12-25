@@ -205,6 +205,8 @@ class MainActivity : Activity(), CameraController.Callback {
     /** Live Art: bộ ghi vòng khung ngắm + hàng đợi clip theo thứ tự các lần bấm chụp ảnh thường (null = lần đó không có Live). */
     private var liveRec: LiveArt.Recorder? = null
     private val liveQueue = kotlin.collections.ArrayDeque<LiveArt.Clip?>()
+    /** Pratinjau per tekan rana, urut seperti liveQueue (null = pakai flash). */
+    private val refQueue = kotlin.collections.ArrayDeque<Bitmap?>()
     private var pool: SoundPool? = null
     private var shutterId = 0
     private var shutterLoaded = false
@@ -606,6 +608,7 @@ class MainActivity : Activity(), CameraController.Callback {
         stopHud()
         liveRec?.reset()
         liveQueue.clear()
+        refQueue.clear()
         if (::ui.isInitialized) ui.lever.reset(true)
         stopTimerSounds()
         stopGyro()
@@ -1594,6 +1597,11 @@ class MainActivity : Activity(), CameraController.Callback {
         }
     }
 
+    private fun queuePreviewRef() {
+        if (pendingSeqs.size <= 1) refQueue.clear()   // buang sisa jepretan yang gagal
+        refQueue.addLast(if (cam.flashMode == 0) grabSmallPreview(320) else null)
+    }
+
     /** Mỗi lần bấm chụp ảnh thường: bắt đầu một clip Live Art (hoặc null) và xếp hàng cho onShot gắn vào ảnh. */
     private fun liveShutter(rotation: Int) {
         liveQueue.addLast(if (prefs.liveArt) liveRec?.shutter(rotation) else null)
@@ -2010,6 +2018,7 @@ class MainActivity : Activity(), CameraController.Callback {
         cam.fastMode = prefs.fastMode && !prefs.hq && !prefs.night && !prefs.longExp && !prefs.liveArt
         liveShutter(jpegRotation(i))
         if (!prefs.hq && !prefs.night && !prefs.longExp) ui.procPct.begin(shotSeq)
+        queuePreviewRef()
         cam.capture(jpegRotation(i))
         ui.curtain.fire()
     }
@@ -2031,6 +2040,7 @@ class MainActivity : Activity(), CameraController.Callback {
         ui.shutter.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         cam.appIsp = prefs.appIsp; cam.normalAlgo = prefs.normalAlgo
         cam.upDeviceIsp = prefs.upDeviceIsp
+        queuePreviewRef()
         cam.capture(jpegRotation(i))
         main.removeCallbacks(failSafe)
         main.postDelayed(failSafe, if (cam.upMode) 70000L else 40000L)
@@ -2304,6 +2314,7 @@ class MainActivity : Activity(), CameraController.Callback {
         cam.appIsp = prefs.appIsp; cam.normalAlgo = prefs.normalAlgo
         ui.procPct.begin(shotSeq)
         liveShutter(jpegRotation(i))
+        queuePreviewRef()
         cam.capture(jpegRotation(i))
         main.removeCallbacks(failSafe)
         main.postDelayed(failSafe, 15000)
@@ -2553,6 +2564,7 @@ class MainActivity : Activity(), CameraController.Callback {
         shot.starStop = prefs.x2dStarStop
         // ảnh thường: lấy clip Live Art xếp hàng theo thứ tự bấm chụp
         if (shot.night == null && shot.longExp == null && (!shot.wantFuse || shot.burst || shot.normalRaw1x) && !prefs.hq && !prefs.night && !prefs.longExp && liveQueue.isNotEmpty()) shot.live = liveQueue.removeFirst()
+        if (shot.night == null && shot.longExp == null && refQueue.isNotEmpty()) shot.previewRef = refQueue.removeFirst()
         // phơi sáng kép: vai (1 = ảnh đầu, 2 = ảnh thứ hai) đã được gán lúc bấm chụp, lấy theo thứ tự
         var deRole = 0
         var deS: DeSlot? = null
