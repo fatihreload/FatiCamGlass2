@@ -94,6 +94,53 @@ class MainActivity : Activity(), CameraController.Callback {
     private lateinit var settings: SettingsView
     private var settingsOpen = false
     private var introOpen = false
+    private var video: VideoScreen? = null
+
+    private fun openVideo() {
+        if (video != null || shooting || introOpen) return
+        val e = entries.getOrNull(selected) ?: return
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED &&
+            !prefsVideo().getBoolean("askedMic", false)) {
+            prefsVideo().edit().putBoolean("askedMic", true).apply()
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 2)
+            return
+        }
+        val lens = e.lens
+        val parent = lens.parentId
+        val physical = if (!lens.standalone && parent != null) lens.id else null
+        val filter = curFilter()
+        val zoom = userZoom.coerceAtLeast(1f)
+        cam.close()
+        openedLensId = null
+        val screen = VideoScreen(this, if (physical != null) parent!! else lens.id, physical, zoom, filter) {
+            closeVideo()
+        }
+        video = screen
+        root.addView(screen, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+    }
+
+    private fun prefsVideo() = getSharedPreferences("video", MODE_PRIVATE)
+
+    private fun closeVideo() {
+        val v = video ?: return
+        video = null
+        root.removeView(v)
+        if (resumed) maybeOpen()
+    }
+
+    private fun addVideoButton() {
+        val dn = resources.displayMetrics.density
+        val b = android.widget.TextView(this)
+        b.text = "● VIDEO"
+        b.textSize = 13f
+        b.setTextColor(android.graphics.Color.WHITE)
+        b.gravity = android.view.Gravity.CENTER
+        b.background = GlassDrawable().apply { cornerRadius = 18f * dn; setColor(0x73101218) }
+        b.setOnClickListener { openVideo() }
+        val lp = FrameLayout.LayoutParams((86 * dn).toInt(), (36 * dn).toInt(), android.view.Gravity.BOTTOM or android.view.Gravity.END)
+        lp.setMargins(0, 0, (28 * dn).toInt(), (8 * dn).toInt())
+        root.addView(b, lp)
+    }
     private var presets: MutableList<Preset> = ArrayList()
 
     private var entries: List<ZoomEntry> = emptyList()
@@ -355,6 +402,7 @@ class MainActivity : Activity(), CameraController.Callback {
         panel.visibility = View.GONE
         root = FrameLayout(this)
         root.addView(ui, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        addVideoButton()
         val dnp = resources.displayMetrics.density
         val plp = FrameLayout.LayoutParams(
             minOf((350 * dnp).toInt(), (resources.displayMetrics.widthPixels * 0.5f).toInt()),   // rộng hơn bản trước (320dp) một chút, mở rộng sang trái
@@ -395,6 +443,10 @@ class MainActivity : Activity(), CameraController.Callback {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 2) {   // mikrofon: ditolak pun video tetap bisa, tanpa suara
+            main.postDelayed({ openVideo() }, 400L)
+            return
+        }
         if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
             initCamera()
             maybeOpen()
@@ -509,6 +561,7 @@ class MainActivity : Activity(), CameraController.Callback {
 
     override fun onPause() {
         resumed = false
+        video?.exit()
         volDownDown = false
         volDownLongTriggered = false
         volUpDown = false
@@ -590,6 +643,12 @@ class MainActivity : Activity(), CameraController.Callback {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        video?.let {
+            if (isVolumeKey(keyCode)) {
+                if (event.repeatCount == 0) it.toggle()
+                return true
+            }
+        }
         if (::aiBtnIntro.isInitialized && aiBtnIntro.isShowing && isVolumeKey(keyCode)) {
             if (event.repeatCount == 0 && keyCode == KeyEvent.KEYCODE_VOLUME_UP) {
                 prefs.lunaFrVolHintSeen = WhatsNew.VERSION
@@ -631,6 +690,7 @@ class MainActivity : Activity(), CameraController.Callback {
     }
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        if (video != null && isVolumeKey(keyCode)) return true
         if (::aiBtnIntro.isInitialized && aiBtnIntro.isShowing && isVolumeKey(keyCode)) return true
         if (keyCode == KeyEvent.KEYCODE_VOLUME_UP && volUpDown) {
             volUpDown = false
@@ -654,6 +714,7 @@ class MainActivity : Activity(), CameraController.Callback {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
+        video?.let { it.exit(); return }
         if (::aiBtnIntro.isInitialized && aiBtnIntro.isShowing) aiBtnIntro.dismiss(invokeCallback = false)
         else if (settingsOpen) settings.hide()
         else if (review.visibility == View.VISIBLE) review.hide()
@@ -1414,7 +1475,7 @@ class MainActivity : Activity(), CameraController.Callback {
     // ------------------------------------------------------------------ mở camera / chọn ống kính
 
     private fun maybeOpen() {
-        if (!ready || !resumed || settingsOpen || introOpen || entries.isEmpty()) return
+        if (!ready || !resumed || settingsOpen || introOpen || video != null || entries.isEmpty()) return
         val st = surface ?: return
         val e = entries[selected]
         userZoom = e.zoom
