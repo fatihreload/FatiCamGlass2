@@ -28,6 +28,8 @@ object LiquidGlass {
         fill.color = 0x1A000000
         c.drawRoundRect(r.left, r.top + 2f * dn, r.right, r.bottom + 2f * dn, rad, rad, fill)
         fill.style = Paint.Style.FILL
+        fill.color = 0x59101218 // dasar gelap supaya ikon terbaca di atas gambar kamera
+        c.drawRoundRect(r, rad, rad, fill)
         fill.color = color
         c.drawRoundRect(r, rad, rad, fill)
         edge.reset()
