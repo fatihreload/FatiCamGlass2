@@ -1,0 +1,45 @@
+name: Build APK
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Chấp nhận license Android SDK (SDK đã cài sẵn trên runner)
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.7
+      - name: Build APK (R8 Protected Release)
+        run: gradle assembleRelease --no-daemon
+      - name: Đặt tên file APK theo phiên bản
+        run: |
+          APP_NAME=$(grep -m1 'name="app_name"' app/src/main/res/values/strings.xml | sed -E 's/.*>([^<]+)<.*/\1/')
+          VER=$(grep -m1 'versionName' app/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/')
+          APK_BASE="${APP_NAME} ${VER}"
+          echo "APK_NAME=${APK_BASE}" >> "$GITHUB_ENV"
+          TARGET="app/build/outputs/apk/release/${APK_BASE}.apk"
+          if [ ! -f "$TARGET" ]; then
+            SRC=$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' | head -n 1)
+            [ -n "$SRC" ] && mv "$SRC" "$TARGET"
+          fi
+          ls -lh app/build/outputs/apk/release/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.APK_NAME }}
+          path: app/build/outputs/apk/release/*.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ env.APK_NAME }} - R8 Mapping
+          path: app/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: ignore

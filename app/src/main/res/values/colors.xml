@@ -1,0 +1,13 @@
+<resources>
+    <color name="ic_bg">#DCE1FB</color>
+    <color name="ic_ny_1_bg">#FFF6F7F7</color>
+    <color name="ic_ny_2_bg">#FFB9352E</color>
+    <color name="ic_ny_3_bg">#FF282827</color>
+    <color name="ic_ny_4_bg">#FFB9352E</color>
+    <color name="ic_ny_5_bg">#FFF6F6F6</color>
+    <color name="ic_ny_6_bg">#FF272726</color>
+    <color name="ic_ny_7_bg">#FFB9352E</color>
+    <color name="ic_ny_8_bg">#FF242423</color>
+    <color name="ic_ny_9_bg">#FFF6F6F6</color>
+    <color name="ic_ny_10_bg">#FFB8352F</color>
+</resources>
