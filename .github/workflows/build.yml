@@ -1,20 +1,9 @@
-# Đặt file này tại: .github/workflows/build-from-zip.yml (thư mục gốc repo)
-# Repo chỉ cần có thêm file Xpan-Mode.zip ở thư mục gốc.
-name: Build APK from zip
+name: Build APK release
 
 on:
   push:
-    paths:
-      - "Xpan-Mode.zip"
+    branches: [main]
   workflow_dispatch:
-    inputs:
-      extract_to_repo:
-        description: "Giải nén và commit mã nguồn vào repo (không đụng tới .github)"
-        type: boolean
-        default: false
-
-permissions:
-  contents: write
 
 jobs:
   build:
@@ -22,20 +11,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Giải nén zip
+      - name: Buang sisa file lama
         run: |
-          test -f Xpan-Mode.zip || { echo "Không thấy Xpan-Mode.zip ở thư mục gốc"; exit 1; }
-          mkdir -p /tmp/src
-          unzip -q Xpan-Mode.zip -d /tmp/src
-          ls /tmp/src
-          test -f /tmp/src/Xpan-Mode/settings.gradle.kts
+          APP=app/src/main
+          rm -f $APP/java/com/xpanmode/app/CommunityGroupView.kt \
+                $APP/java/com/xpanmode/app/UpdateChecker.kt \
+                $APP/res/drawable-nodpi/qr_* \
+                app/xpan-release.keystore
 
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
 
-      - name: Chấp nhận license Android SDK (SDK đã cài sẵn trên runner)
+      - name: Terima lisensi Android SDK
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
 
       - uses: gradle/actions/setup-gradle@v4
@@ -55,20 +44,9 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        working-directory: /tmp/src/Xpan-Mode
         run: gradle assembleRelease --no-daemon
 
       - uses: actions/upload-artifact@v4
         with:
           name: FatiCam2-release-apk
-          path: /tmp/src/Xpan-Mode/app/build/outputs/apk/release/*.apk
-
-      - name: Commit mã nguồn đã giải nén (tuỳ chọn)
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.extract_to_repo }}
-        run: |
-          rsync -a --exclude '.github' --exclude 'build' --exclude '.gradle' /tmp/src/Xpan-Mode/ ./
-          git config user.name "github-actions"
-          git config user.email "actions@github.com"
-          git add -A
-          git commit -m "Extract Xpan-Mode source from zip" || echo "Không có thay đổi"
-          git push
+          path: app/build/outputs/apk/release/*.apk
