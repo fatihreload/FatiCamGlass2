@@ -43,7 +43,7 @@ class LunaCameraAccessibilityService : AccessibilityService() {
         )
 
         private val TRANSIENT_PACKAGES = setOf(
-            "com.xpanmode.app",
+            "com.faticam2.app",
             "com.miui.screenshot",
             "com.xiaomi.screenshot",
             "com.android.screenshot",
