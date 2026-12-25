@@ -105,41 +105,73 @@ class MainActivity : Activity(), CameraController.Callback {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 2)
             return
         }
-        val lens = e.lens
-        val parent = lens.parentId
-        val physical = if (!lens.standalone && parent != null) lens.id else null
-        val filter = curFilter()
-        val zoom = userZoom.coerceAtLeast(1f)
+        val (camera, physical) = videoLens(e.lens)
         cam.close()
         openedLensId = null
-        val screen = VideoScreen(this, if (physical != null) parent!! else lens.id, physical, zoom, filter) {
+        finishLensFx()
+        val screen = VideoScreen(this, camera, physical, userZoom.coerceAtLeast(1f), curFilter(), { rec, time ->
+            videoTimer?.text = time
+            ui.shutter.videoState = if (video == null) 0 else if (rec) 2 else 1
+        }, { label -> videoQuality?.text = label }) {
             closeVideo()
         }
         video = screen
-        root.addView(screen, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        ui.videoLayer = screen
+        ui.shutter.videoState = 1
+        videoTimer?.text = "00:00"
+        videoTimer?.visibility = View.VISIBLE
+        videoQuality?.visibility = View.VISIBLE
+        videoButton?.text = "FOTO"
     }
+
+    private fun videoLens(lens: LensInfo): Pair<String, String?> {
+        val parent = lens.parentId
+        return if (!lens.standalone && parent != null) parent to lens.id else lens.id to null
+    }
+
+    private var videoButton: android.widget.TextView? = null
+    private var videoQuality: android.widget.TextView? = null
+    private var videoTimer: android.widget.TextView? = null
 
     private fun prefsVideo() = getSharedPreferences("video", MODE_PRIVATE)
 
     private fun closeVideo() {
-        val v = video ?: return
+        if (video == null) return
         video = null
-        root.removeView(v)
+        ui.videoLayer = null
+        ui.shutter.videoState = 0
+        videoTimer?.visibility = View.GONE
+        videoQuality?.visibility = View.GONE
+        videoButton?.text = "● VIDEO"
         if (resumed) maybeOpen()
     }
 
-    private fun addVideoButton() {
+    private fun videoChip(label: String, gravity: Int, widthDp: Int, right: Int, top: Int, bottom: Int): android.widget.TextView {
         val dn = resources.displayMetrics.density
         val b = android.widget.TextView(this)
-        b.text = "● VIDEO"
+        b.text = label
         b.textSize = 13f
         b.setTextColor(android.graphics.Color.WHITE)
         b.gravity = android.view.Gravity.CENTER
         b.background = GlassDrawable().apply { cornerRadius = 18f * dn; setColor(0x73101218) }
-        b.setOnClickListener { openVideo() }
-        val lp = FrameLayout.LayoutParams((86 * dn).toInt(), (36 * dn).toInt(), android.view.Gravity.BOTTOM or android.view.Gravity.END)
-        lp.setMargins(0, 0, (28 * dn).toInt(), (8 * dn).toInt())
+        val lp = FrameLayout.LayoutParams((widthDp * dn).toInt(), (34 * dn).toInt(), gravity)
+        lp.setMargins(0, (top * dn).toInt(), (right * dn).toInt(), (bottom * dn).toInt())
         root.addView(b, lp)
+        return b
+    }
+
+    private fun addVideoButton() {
+        val br = android.view.Gravity.BOTTOM or android.view.Gravity.END
+        videoButton = videoChip("● VIDEO", br, 86, 28, 0, 6).also {
+            it.setOnClickListener { _ -> if (video != null) video?.exit() else openVideo() }
+        }
+        videoQuality = videoChip("1080p", br, 70, 122, 0, 6).also {
+            it.visibility = View.GONE
+            it.setOnClickListener { _ -> video?.switchQuality() }
+        }
+        videoTimer = videoChip("00:00", android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL, 96, 0, 4, 0).also {
+            it.visibility = View.GONE
+        }
     }
     private var presets: MutableList<Preset> = ArrayList()
 
@@ -926,7 +958,7 @@ class MainActivity : Activity(), CameraController.Callback {
                 panel.open()
             }
         }
-        ui.shutter.setOnClickListener { takePhoto() }
+        ui.shutter.setOnClickListener { video?.toggle() ?: takePhoto() }
         ui.shutter.onPowerBoot = {
             prefs.x2dBootSeen = WhatsNew.VERSION
             ui.x2dBoot.playBoot { syncLunaFrameUi() }
@@ -1424,6 +1456,7 @@ class MainActivity : Activity(), CameraController.Callback {
         val gpuLut = if (invert) { if (Build.VERSION.SDK_INT >= 31) ui.texture.setRenderEffect(null); false } else setLutEffect(ui.texture, f)
         paint.colorFilter = ColorMatrixColorFilter(if (invert) XpanFilter.invertMatrix() else if (gpuLut) ColorMatrix() else f.previewMatrix())
         ui.texture.setLayerType(View.LAYER_TYPE_HARDWARE, paint)
+        if (!invert) video?.setFilter(f)
         if (!invert) panel.setBackdropFilter(ColorMatrixColorFilter(f.previewMatrix()))
     }
 
@@ -1445,6 +1478,7 @@ class MainActivity : Activity(), CameraController.Callback {
         if (abs(z - userZoom) > 0.0005f) {
             userZoom = z
             cam.setZoom(z)
+            video?.setZoom(z)
             val idx = entries.indices.filter { entries[it].lens.id == i.lens.id }
                 .minByOrNull { abs(entries[it].zoom - userZoom) }
             if (idx != null && idx != selected) { selected = idx; syncSel() }
@@ -1635,6 +1669,17 @@ class MainActivity : Activity(), CameraController.Callback {
         if (i !in entries.indices) return
         if (lensBusy) return
         val e = entries[i]
+        val v = video
+        if (v != null) {
+            if (v.recording) { toast("Hentikan rekaman dulu untuk ganti lensa"); return }
+            selected = i
+            prefs.entryKey = e.key
+            syncSel()
+            userZoom = e.zoom
+            val (camera, physical) = videoLens(e.lens)
+            v.setLens(camera, physical, userZoom.coerceAtLeast(1f))
+            return
+        }
         // Khi người dùng chủ động đổi tiêu cự -> cập nhật mốc cơ sở mới để nút Tái cấu trúc hoạt động ngay ở tiêu cự vừa đổi
         if (!lfAutoSwitchingLens) {
             lfBaseEntryIdx = i

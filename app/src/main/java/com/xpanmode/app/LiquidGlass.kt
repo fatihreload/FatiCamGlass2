@@ -121,6 +121,8 @@ class X2dFramesView(ctx: android.content.Context) : android.view.View(ctx) {
     private val path = Path()
 
     private var dim = false
+    var videoMode = false
+        set(v) { field = v; invalidate() }
 
     fun set(view: RectF, boxes: List<RectF>, dimOutside: Boolean = false) {
         dim = dimOutside
@@ -132,7 +134,7 @@ class X2dFramesView(ctx: android.content.Context) : android.view.View(ctx) {
 
     override fun onDraw(c: Canvas) {
         val dn = resources.displayMetrics.density
-        if (dim) {
+        if (dim && !videoMode) {
             p.shader = null
             p.style = Paint.Style.FILL
             p.color = 0x73000000
@@ -150,7 +152,7 @@ class X2dFramesView(ctx: android.content.Context) : android.view.View(ctx) {
             LiquidGlass.shine(c, path, r, dn)
             border(c, r, rad, dn)
         }
-        border(c, preview, 18f * dn, dn)
+        if (!(dim && videoMode)) border(c, preview, 18f * dn, dn)
     }
 
     private fun border(c: Canvas, r: RectF, rad: Float, dn: Float) {

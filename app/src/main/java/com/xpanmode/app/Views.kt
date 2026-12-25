@@ -1435,6 +1435,9 @@ class X2dPowerBeaconView(ctx: Context) : View(ctx) {
 }
 
 class ShutterButton(ctx: Context) : XView(ctx) {
+    /** 0 = foto, 1 = video siap, 2 = sedang merekam. */
+    var videoState = 0
+        set(v) { if (field != v) { field = v; invalidate() } }
     private val hi = RectF()
     private val logo = Path()
     private var pressedNow = false
@@ -1567,6 +1570,21 @@ class ShutterButton(ctx: Context) : XView(ctx) {
     }
 
     override fun onDraw(c: Canvas) {
+        if (videoState > 0) {
+            val x = width / 2f
+            val y = height / 2f
+            val r = min(width, height) / 2f * (if (pressedNow) 0.86f else 0.9f)
+            p.shader = null
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = r * 0.1f
+            p.color = Color.WHITE
+            c.drawCircle(x, y, r * 0.94f, p)
+            p.style = Paint.Style.FILL
+            p.color = 0xFFE5232E.toInt()
+            if (videoState == 2) c.drawRoundRect(x - r * 0.38f, y - r * 0.38f, x + r * 0.38f, y + r * 0.38f, r * 0.12f, r * 0.12f, p)
+            else c.drawCircle(x, y, r * 0.76f, p)
+            return
+        }
         if (x2dStyle) { drawX2d(c); return }
         val glass = x2dIcon
         if (glass != null) {
@@ -4899,6 +4917,15 @@ class CameraLayout(ctx: Context) : ViewGroup(ctx) {
     val ladder = ZoomLadderView(ctx)
     val pills = LensPillsView(ctx)
     val content = RawGroup(ctx)
+    /** Pratinjau video, ditaruh di bawah semua tombol. */
+    var videoLayer: View? = null
+        set(v) {
+            field?.let { content.removeView(it) }
+            field = v
+            if (v != null) content.addView(v, content.indexOfChild(x2dPanel))
+            x2dPanel.videoMode = v != null
+            requestLayout()
+        }
     /** Bingkai kaca pratinjau dan kelompok tombol (hanya X2D). */
     private val x2dPanel = X2dFramesView(ctx).apply { visibility = View.GONE }
     val drawer = DrawerView(ctx)
@@ -5560,6 +5587,7 @@ class CameraLayout(ctx: Context) : ViewGroup(ctx) {
             place(lunaFrame, vf.left, vf.top, vf.right, vf.bottom)
         }
         place(fly, 0f, 0f, w, h)
+        videoLayer?.let { place(it, 0f, 0f, w, h) }
     }
 
     /** Phần dùng chung cuối bố cục: cần gạt hẹn giờ quanh nút chụp, ngăn kéo bộ lọc, mũi tên back, màn giới thiệu. */

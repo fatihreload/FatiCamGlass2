@@ -41,7 +41,6 @@ import android.view.Surface
 import android.view.TextureView
 import android.view.View
 import android.widget.FrameLayout
-import android.widget.TextView
 import android.widget.Toast
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -50,15 +49,17 @@ import java.util.concurrent.Executor
 
 /**
  * Mode video: kamera -> OpenGL (warna filter/LUT) -> pratinjau dan perekam.
- * Berdiri sendiri, terpisah dari mesin foto. Yang terlihat di layar sama dengan yang direkam.
+ * Lapisan pratinjau di dalam layar foto (tombol foto tetap dipakai).
  */
 @SuppressLint("ViewConstructor", "MissingPermission")
 class VideoScreen(
     private val act: Activity,
-    private val cameraId: String,
-    private val physicalId: String?,
-    private val zoom: Float,
-    private val filter: XpanFilter,
+    private var cameraId: String,
+    private var physicalId: String?,
+    private var zoom: Float,
+    private var filter: XpanFilter,
+    private val onState: (Boolean, String) -> Unit,
+    private val onQuality: (String) -> Unit,
     private val onExit: () -> Unit
 ) : FrameLayout(act), TextureView.SurfaceTextureListener {
 
@@ -70,11 +71,6 @@ class VideoScreen(
     private val gl = Handler(thread.looper)
 
     private val texture = TextureView(act)
-    private val back = chip("‹ Foto")
-    private val quality = chip(if (uhd) "4K" else "1080p")
-    private val timer = chip("00:00")
-    private val record = View(act)
-
     // hanya disentuh di thread gl
     private var egl: EGLDisplay = EGL14.EGL_NO_DISPLAY
     private var eglCtx: EGLContext = EGL14.EGL_NO_CONTEXT
@@ -94,7 +90,9 @@ class VideoScreen(
     private var uri: Uri? = null
     private var closed = false
 
-    @Volatile private var recording = false
+    @Volatile var recording = false
+        private set
+    private var builder: CaptureRequest.Builder? = null
     private var startedAt = 0L
     @Volatile private var rotation = 90
 
@@ -102,74 +100,77 @@ class VideoScreen(
         override fun run() {
             if (!recording) return
             val s = (SystemClock.elapsedRealtime() - startedAt) / 1000
-            timer.text = String.format(java.util.Locale.US, "● %02d:%02d", s / 60, s % 60)
+            onState(true, String.format(java.util.Locale.US, "● %02d:%02d", s / 60, s % 60))
             postDelayed(this, 500)
         }
     }
 
     init {
         setBackgroundColor(Color.BLACK)
-        isClickable = true
         texture.surfaceTextureListener = this
         addView(texture, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT, Gravity.CENTER))
-        addView(back, place(Gravity.TOP or Gravity.START, 96, 44))
-        addView(quality, place(Gravity.TOP or Gravity.END, 84, 44))
-        addView(timer, place(Gravity.TOP or Gravity.CENTER_HORIZONTAL, 110, 36))
-        addView(record, place(Gravity.CENTER_VERTICAL or Gravity.END, 76, 76))
-        paintRecord()
-        back.setOnClickListener { exit() }
-        quality.setOnClickListener {
-            if (recording) return@setOnClickListener
-            uhd = !uhd
-            sp.edit().putBoolean("uhd", uhd).apply()
-            quality.text = if (uhd) "4K" else "1080p"
-            gl.post { closeCamera(); openCamera() }
-        }
-        record.setOnClickListener { toggle() }
+        post { onQuality(if (uhd) "4K" else "1080p") }
     }
 
-    private fun chip(label: String) = TextView(act).apply {
-        text = label
-        textSize = 15f
-        setTextColor(Color.WHITE)
-        gravity = Gravity.CENTER
-        background = GlassDrawable().apply { cornerRadius = 22f * resources.displayMetrics.density; setColor(0x66101218) }
+    fun switchQuality() {
+        if (recording) return
+        uhd = !uhd
+        sp.edit().putBoolean("uhd", uhd).apply()
+        onQuality(if (uhd) "4K" else "1080p")
+        gl.post { closeCamera(); openCamera() }
     }
 
-    private fun place(g: Int, w: Int, h: Int) = LayoutParams((w * dn).toInt(), (h * dn).toInt(), g).apply {
-        val m = (20 * dn).toInt()
-        setMargins(m * 2, m, m, m)
+    fun setLens(camera: String, physical: String?, ratio: Float) {
+        if (recording) { toast("Hentikan rekaman dulu untuk ganti lensa"); return }
+        gl.post {
+            closeCamera()
+            cameraId = camera
+            physicalId = physical
+            zoom = ratio
+            openCamera()
+        }
     }
 
-    private fun paintRecord() {
-        val ring = GlassDrawable().apply {
-            shape = android.graphics.drawable.GradientDrawable.OVAL
-            setColor(0x33FFFFFF)
-            setStroke((4 * dn).toInt(), Color.WHITE)
+    fun setZoom(ratio: Float) {
+        gl.post {
+            zoom = ratio
+            val b = builder ?: return@post
+            applyZoom(b)
+            try { session?.setRepeatingRequest(b.build(), null, gl) } catch (_: Throwable) {}
         }
-        val dot = android.graphics.drawable.GradientDrawable().apply {
-            shape = if (recording) android.graphics.drawable.GradientDrawable.RECTANGLE else android.graphics.drawable.GradientDrawable.OVAL
-            cornerRadius = 6f * dn
-            setColor(0xFFE5232E.toInt())
+    }
+
+    fun setFilter(f: XpanFilter) {
+        gl.post {
+            filter = f
+            if (egl != EGL14.EGL_NO_DISPLAY) uploadLut()
         }
-        val inset = ((if (recording) 24 else 10) * dn).toInt()
-        record.background = android.graphics.drawable.LayerDrawable(arrayOf(ring, dot)).apply {
-            setLayerInset(1, inset, inset, inset, inset)
+    }
+
+    private var chars: CameraCharacteristics? = null
+
+    private fun applyZoom(b: CaptureRequest.Builder) {
+        if (Build.VERSION.SDK_INT >= 30) {
+            chars?.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE)?.let {
+                b.set(CaptureRequest.CONTROL_ZOOM_RATIO, zoom.coerceIn(it.lower, it.upper))
+            }
         }
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         if (w <= 0 || h <= 0) return
-        val tw = minOf(w, h * 16 / 9)
+        val tw = maxOf(w, h * 16 / 9)   // penuhi layar seperti mode foto
         post { texture.layoutParams = LayoutParams(tw, tw * 9 / 16, Gravity.CENTER) }
     }
 
     private fun toast(msg: String) = post { Toast.makeText(act, msg, Toast.LENGTH_SHORT).show() }
 
+    private var lastToggle = 0L
+
     fun toggle() {
-        record.isEnabled = false
-        record.postDelayed({ record.isEnabled = true }, 900)
+        if (SystemClock.elapsedRealtime() - lastToggle < 900) return
+        lastToggle = SystemClock.elapsedRealtime()
         gl.post { if (recording) stopRecording() else startRecording() }
     }
 
@@ -216,14 +217,19 @@ class VideoScreen(
     private fun size(chars: CameraCharacteristics): Size {
         val map = chars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
         val all = map?.getOutputSizes(SurfaceTexture::class.java) ?: emptyArray()
-        val big = Size(3840, 2160)
-        if (uhd && all.contains(big)) return big
+        val wide = all.filter { it.width * 9 == it.height * 16 && it.width <= 3840 }
+        var chosen = Size(1920, 1080)
         if (uhd) {
-            uhd = false
-            post { quality.text = "1080p" }
-            toast("Lensa ini tidak mendukung 4K")
+            val best = wide.maxByOrNull { it.width }
+            if (best != null && best.width > 1920) chosen = best
+            if (chosen.width < 3840) {
+                val top = all.maxByOrNull { it.width.toLong() * it.height }
+                toast("4K tidak dibuka HP untuk lensa ini (maks. ${top?.width}×${top?.height})")
+            }
         }
-        return Size(1920, 1080)
+        val label = if (chosen.width >= 3840) "4K" else "${chosen.height}p"
+        post { onQuality(label) }
+        return chosen
     }
 
     private var videoSize = Size(1920, 1080)
@@ -233,6 +239,7 @@ class VideoScreen(
         try {
             val mgr = act.getSystemService(Context.CAMERA_SERVICE) as CameraManager
             val chars = mgr.getCameraCharacteristics(physicalId ?: cameraId)
+            this.chars = chars
             videoSize = size(chars)
             st.setDefaultBufferSize(videoSize.width, videoSize.height)
             mgr.openCamera(cameraId, object : CameraDevice.StateCallback() {
@@ -268,11 +275,8 @@ class VideoScreen(
                         if (stab?.contains(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON) == true) {
                             b.set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON)
                         }
-                        if (Build.VERSION.SDK_INT >= 30) {
-                            chars.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE)?.let {
-                                b.set(CaptureRequest.CONTROL_ZOOM_RATIO, zoom.coerceIn(it.lower, it.upper))
-                            }
-                        }
+                        applyZoom(b)
+                        builder = b
                         s.setRepeatingRequest(b.build(), null, gl)
                     } catch (e: Exception) {
                         toast("Pratinjau video gagal: ${e.message}")
@@ -291,6 +295,7 @@ class VideoScreen(
         try { device?.close() } catch (_: Throwable) {}
         session = null
         device = null
+        builder = null
     }
 
     // ---------------- rekaman ----------------
@@ -332,7 +337,6 @@ class VideoScreen(
             recording = true
             post {
                 startedAt = SystemClock.elapsedRealtime()
-                paintRecord()
                 tick.run()
             }
         } catch (e: Exception) {
@@ -349,10 +353,7 @@ class VideoScreen(
         try { recorder?.stop() } catch (_: Throwable) { ok = false }
         release(delete = !ok)
         toast(if (ok) "Video tersimpan di Movies/FatiCam2" else "Rekaman terlalu pendek")
-        post {
-            timer.text = "00:00"
-            paintRecord()
-        }
+        post { onState(false, "00:00") }
     }
 
     private fun release(delete: Boolean) {
@@ -413,6 +414,15 @@ class VideoScreen(
         params(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, camTex)
         params(GLES20.GL_TEXTURE_2D, lutTex)
 
+        uploadLut()
+
+        val st = SurfaceTexture(camTex)
+        st.setOnFrameAvailableListener({ draw() }, gl)
+        input = st
+        inputSurface = Surface(st)
+    }
+
+    private fun uploadLut() {
         // LUT: jalankan filter foto pada gambar identitas, jadi warnanya sama dengan hasil foto
         val n = 32
         val px = IntArray(n * n * n)
@@ -425,11 +435,6 @@ class VideoScreen(
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, lutTex)
         GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bmp, 0)
         bmp.recycle()
-
-        val st = SurfaceTexture(camTex)
-        st.setOnFrameAvailableListener({ draw() }, gl)
-        input = st
-        inputSurface = Surface(st)
     }
 
     private fun params(target: Int, id: Int) {
